@@ -115,7 +115,8 @@ public class StructureControllerImpl implements StructureControllerInt{
 
     @Override
     public ResponseEntity<ServerReponse> deleteDepartement(Integer id) {
-        return null;
+        this.departementRepository.deleteById(id);
+        return ResponseEntity.ok(new ServerReponse("Departement supprime avec succes", true));
     }
 
     @Override
@@ -180,7 +181,8 @@ public class StructureControllerImpl implements StructureControllerInt{
 
     @Override
     public ResponseEntity<ServerReponse> deleteFiliere(Integer id) {
-        return null;
+        this.filiereRepository.deleteById(id);
+        return ResponseEntity.ok(new ServerReponse("Filire supprime", true));
     }
 
     @Override

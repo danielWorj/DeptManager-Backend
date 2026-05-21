@@ -10,4 +10,6 @@ import org.springframework.web.bind.annotation.*;
 public interface AuthentificationControllerInt {
     @PostMapping("/login")
     ResponseEntity<BasicAuthData> basicLoginSysteme(@RequestParam("auth") String authdata);
+    @PostMapping("/pwd/login")
+    ResponseEntity<BasicAuthData> pwdLoginSystem(@RequestParam("auth") String authdata);
 }

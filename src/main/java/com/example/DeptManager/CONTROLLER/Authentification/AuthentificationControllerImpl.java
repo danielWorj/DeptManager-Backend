@@ -1,5 +1,6 @@
 package com.example.DeptManager.CONTROLLER.Authentification;
 
+import com.example.DeptManager.DTO.AuthDTO;
 import com.example.DeptManager.DTO.BasicAuthDTO;
 import com.example.DeptManager.DTO.BasicAuthData;
 import com.example.DeptManager.ENTITY.Utilisateur.Utilisateur;
@@ -24,5 +25,14 @@ public class AuthentificationControllerImpl implements AuthentificationControlle
         System.out.println("Le nom de l'utilisateur est : " + utilisateur.getNom());
 
         return ResponseEntity.ok(new BasicAuthData(utilisateur.getId(), utilisateur.getRole()));
+    }
+
+    @Override
+    public ResponseEntity<BasicAuthData> pwdLoginSystem(String authdata) {
+        AuthDTO authDTO = new ObjectMapper().readValue(authdata, AuthDTO.class);
+        Utilisateur utilisateur = this.utilisateurRepository.findByPassword(authDTO.getPassword()).orElse(null);
+
+        return ResponseEntity.ok(new BasicAuthData(utilisateur.getId(), utilisateur.getRole()));
+
     }
 }
