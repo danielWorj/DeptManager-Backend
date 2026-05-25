@@ -55,4 +55,18 @@ export class SalleC {
       }
     })
   }
+
+  deleteSalle(id:number){
+     this.configService.deleteSalle(id).subscribe({
+      next:(data:ResponseServer)=>{
+        if (data) {
+          console.log('delete Salle successfully '); 
+          this.getAllSalle(); 
+        }
+      }, 
+      error:()=>{
+        console.log('delete console : failed'); 
+      }
+    });
+  }
 }

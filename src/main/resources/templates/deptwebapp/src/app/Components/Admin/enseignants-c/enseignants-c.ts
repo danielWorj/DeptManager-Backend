@@ -251,7 +251,8 @@ export class EnseignantsC implements OnDestroy {
     if (!enseignant) return;
 
     this.utilisateurService.deleteEnseignant(enseignant.id).subscribe({
-      next: () => {
+      next: (data : ResponseServer) => {
+        console.log(data);
         this.enseignantToDelete.set(null);
         this.getAllEnseignant();
         this.showToast(

@@ -1,4 +1,4 @@
-//const api = "https://deptmanager-backend.onrender.com/deptmanager/api"; 
+//const api = "https://deptmanager-backend.onrender.com/deptmanager/api";  //End points final 
 
 const api = "http://localhost:8080/deptmanager/api";
 
@@ -176,7 +176,7 @@ export const DeptManager ={
             count : `${utilisateurapi}/enseignant/count`, 
             create : `${utilisateurapi}/enseignant/create`, 
             update : `${utilisateurapi}/enseignant/update`, 
-            delete : `${utilisateurapi}/enseignant/delete`, 
+            delete : `${utilisateurapi}/enseignant/delete/`, 
             byId : `${utilisateurapi}/enseignant/byId/`,  
             allbydepartement : `${utilisateurapi}/enseignant/bydepartement/`, 
             countByDepaterment : `${utilisateurapi}/enseignant/countbydept/`,
