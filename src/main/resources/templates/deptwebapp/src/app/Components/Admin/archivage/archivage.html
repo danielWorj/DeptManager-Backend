@@ -1,0 +1,409 @@
+<!-- ══════════════════════════════════════════════════════════
+     TOASTS
+══════════════════════════════════════════════════════════ -->
+<div class="bkarch-toast-container">
+  @for (toast of toasts(); track toast.id) {
+    <div class="bkarch-toast bkarch-toast--{{ toast.type }}"
+         [class.bkarch-toast--visible]="toast.visible">
+      <i class="bi {{ toast.icon }} bkarch-toast__icon"></i>
+      <span class="bkarch-toast__msg">{{ toast.message }}</span>
+      <button class="bkarch-toast__close" (click)="removeToast(toast.id)">
+        <i class="bi bi-x"></i>
+      </button>
+      <div class="bkarch-toast__bar"></div>
+    </div>
+  }
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     WRAPPER
+══════════════════════════════════════════════════════════ -->
+<div class="bkarch-wrapper">
+
+  <!-- EN-TÊTE -->
+  <div class="bkarch-page-header">
+    <div>
+      <h4><i class="bi bi-archive-fill me-2"></i>Archivage des documents</h4>
+      <p>Gérez et consultez les documents classés par département</p>
+    </div>
+    <button class="bkarch-btn-primary" type="button"
+            data-bs-toggle="modal" data-bs-target="#archModal"
+            (click)="openModal()">
+      <i class="bi bi-plus-lg me-1"></i>Archiver un document
+    </button>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════
+       LAYOUT : SIDEBAR + MAIN
+  ══════════════════════════════════════════════════════════ -->
+  <div class="bkarch-layout">
+
+    <!-- SIDEBAR DÉPARTEMENTS -->
+    <aside class="bkarch-sidebar">
+      <div class="bkarch-sidebar-head">
+        <span class="bkarch-sidebar-title">
+          <i class="bi bi-building me-1"></i>Départements
+          @if (isLoadingFilters()) {
+            <span class="bkarch-spinner bkarch-spinner--sm ms-2"></span>
+          }
+        </span>
+      </div>
+
+      <!-- Tous -->
+      <button class="bkarch-dept-item" [class.active]="activeDept() === null"
+              (click)="filterByDept(null)">
+        <div class="bkarch-dept-icon"><i class="bi bi-grid-fill"></i></div>
+        <span class="bkarch-dept-name">Tous les documents</span>
+        <span class="bkarch-dept-count">{{ listDocumentSave().length }}</span>
+      </button>
+
+      <!-- Un bouton par département -->
+      @for (dept of listDepartement(); track dept.id) {
+        <button class="bkarch-dept-item" [class.active]="activeDept() === dept.id"
+                (click)="filterByDept(dept.id)">
+          <div class="bkarch-dept-icon">
+            {{ (dept.abreviation ?? dept.intitule).slice(0,3).toUpperCase() }}
+          </div>
+          <span class="bkarch-dept-name">{{ dept.intitule }}</span>
+          <span class="bkarch-dept-count">{{ getCountForDept(dept.id) }}</span>
+        </button>
+      } @empty {
+        <div class="bkarch-empty-side">
+          <i class="bi bi-building-slash"></i>
+          <p>Aucun département trouvé.</p>
+        </div>
+      }
+    </aside>
+
+    <!-- ZONE PRINCIPALE -->
+    <div class="bkarch-main">
+
+      <!-- Barre de recherche -->
+      <div class="bkarch-toolbar">
+        <div class="bkarch-search-wrap">
+          <i class="bi bi-search"></i>
+          <input id="bkarch-search-input" type="text"
+                 placeholder="Rechercher par nom, département…"
+                 (input)="onSearchInput($event)" />
+        </div>
+        <button class="bkarch-btn-ghost" (click)="resetFilters()">
+          <i class="bi bi-arrow-counterclockwise me-1"></i>Réinitialiser
+        </button>
+      </div>
+
+      <!-- LISTE + DÉTAIL -->
+      <div class="bkarch-content-layout">
+
+        <!-- LISTE -->
+        <div class="bkarch-list-card">
+          <div class="bkarch-list-header">
+            <span>Documents</span>
+            <span class="bkarch-count-badge">{{ listDocument().length }}</span>
+          </div>
+
+          <div class="bkarch-list-scroll">
+
+            @if (isLoadingList()) {
+              <div class="bkarch-list-loading">
+                <span class="bkarch-spinner"></span>
+                <span class="bkarch-list-loading__text">Chargement…</span>
+              </div>
+            }
+
+            @if (!isLoadingList() && listDocument().length === 0) {
+              <div class="bkarch-no-result">
+                <i class="bi bi-inbox"></i>
+                <p>Aucun document trouvé.</p>
+              </div>
+            }
+
+            @for (doc of listDocument(); track doc.id) {
+              <div class="bkarch-doc-item"
+                   [class.active]="selectedDocument()?.id === doc.id"
+                   (click)="selectDocument(doc)">
+
+                <!-- Icône -->
+                <div class="bkarch-doc-icon"
+                     [class.bkarch-icon-pdf]="isPdf(doc.url)"
+                     [class.bkarch-icon-img]="isImage(doc.url)">
+                  @if (isPdf(doc.url)) {
+                    <i class="bi bi-file-earmark-pdf"></i>
+                  } @else if (isImage(doc.url)) {
+                    <i class="bi bi-file-earmark-image"></i>
+                  } @else {
+                    <i class="bi bi-file-earmark-text"></i>
+                  }
+                </div>
+
+                <div class="bkarch-doc-info">
+                  <p class="bkarch-doc-title">{{ doc.nom }}</p>
+                  <div class="bkarch-doc-meta">
+                    <span class="bkarch-badge">
+                      <i class="bi bi-building me-1"></i>
+                      {{ doc.departementAbrev ?? doc.departementNom }}
+                    </span>
+                    <span>
+                      <i class="bi bi-calendar3 me-1"></i>
+                      {{ doc.dateUpload | date:'dd/MM/yyyy' }}
+                    </span>
+                  </div>
+
+                  <!-- Statut vectorisation -->
+                  <div class="bkarch-doc-meta mt-1">
+                    @if (doc.statutVector === 'done') {
+                      <span class="bkarch-status bkarch-status--done">
+                        <i class="bi bi-check-circle-fill me-1"></i>Indexé
+                      </span>
+                    } @else if (doc.statutVector === 'pending') {
+                      <span class="bkarch-status bkarch-status--pending">
+                        <span class="bkarch-spinner bkarch-spinner--sm me-1"></span>En cours
+                      </span>
+                    } @else if (doc.statutVector === 'error') {
+                      <span class="bkarch-status bkarch-status--error">
+                        <i class="bi bi-exclamation-circle-fill me-1"></i>Erreur
+                      </span>
+                    }
+                  </div>
+                </div>
+
+                <button class="bkarch-btn-delete" title="Supprimer"
+                        (click)="$event.stopPropagation(); askDelete(doc.id)">
+                  <i class="bi bi-trash3"></i>
+                </button>
+
+              </div>
+            }
+
+          </div>
+        </div><!-- /list-card -->
+
+        <!-- DÉTAIL -->
+        @if (selectedDocument(); as d) {
+          <div class="bkarch-detail-card">
+
+            <div class="bkarch-detail-header">
+              <h5 class="bkarch-detail-title">
+                <i class="bi bi-file-earmark-text me-2"></i>{{ d.nom }}
+              </h5>
+              <div class="bkarch-detail-actions">
+                <button class="bkarch-btn-icon" title="Fermer" (click)="closeDetail()">
+                  <i class="bi bi-x-lg"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Métadonnées -->
+            <div class="bkarch-detail-meta">
+              <div class="bkarch-meta-row">
+                <span class="bkarch-meta-label"><i class="bi bi-building me-1"></i>Département</span>
+                <span class="bkarch-meta-value">{{ d.departementNom ?? '—' }}</span>
+              </div>
+              <div class="bkarch-meta-row">
+                <span class="bkarch-meta-label"><i class="bi bi-calendar3 me-1"></i>Date upload</span>
+                <span class="bkarch-meta-value">{{ d.dateUpload | date:'dd MMMM yyyy · HH:mm' }}</span>
+              </div>
+              <div class="bkarch-meta-row">
+                <span class="bkarch-meta-label"><i class="bi bi-cpu me-1"></i>Vectorisation</span>
+                <span class="bkarch-meta-value">
+                  @if (d.statutVector === 'done') {
+                    <span class="bkarch-status bkarch-status--done">
+                      <i class="bi bi-check-circle-fill me-1"></i>Indexé
+                    </span>
+                  } @else if (d.statutVector === 'pending') {
+                    <span class="bkarch-status bkarch-status--pending">
+                      <span class="bkarch-spinner bkarch-spinner--sm me-1"></span>En cours
+                    </span>
+                  } @else {
+                    <span class="bkarch-status bkarch-status--error">
+                      <i class="bi bi-exclamation-circle-fill me-1"></i>Erreur
+                    </span>
+                  }
+                </span>
+              </div>
+              <div class="bkarch-meta-row">
+                <span class="bkarch-meta-label"><i class="bi bi-file-earmark me-1"></i>Format</span>
+                <span class="bkarch-meta-value bkarch-badge">
+                  .{{ getExtension(d.url) || '—' }}
+                </span>
+              </div>
+            </div>
+
+            <!-- Prévisualisation -->
+            <div class="bkarch-detail-preview">
+              @if (isPdf(d.url)) {
+                <div class="bkarch-preview-pdf">
+                  <span class="bkarch-preview-badge">
+                    <i class="bi bi-file-earmark-pdf me-1"></i>Fichier PDF
+                  </span>
+                  <div class="bkarch-preview-fallback">
+                    <i class="bi bi-file-earmark-pdf bkarch-preview-fallback__icon"></i>
+                    <p>Ce document est stocké sur le serveur.</p>
+                    <div class="bkarch-preview-fallback__actions">
+                      <a [href]="d.url" target="_blank" class="bkarch-btn-primary">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Ouvrir
+                      </a>
+                      <a [href]="d.url" download class="bkarch-btn-secondary">
+                        <i class="bi bi-download me-1"></i>Télécharger
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              } @else if (isImage(d.url)) {
+                <div class="bkarch-preview-image">
+                  <img [src]="d.url" [alt]="d.nom"
+                       class="bkarch-preview-image__img"
+                       (error)="errImg.style.display='flex'; okImg.style.display='none'"
+                       #okImg />
+                  <div class="bkarch-preview-fallback" style="display:none" #errImg>
+                    <i class="bi bi-image bkarch-preview-fallback__icon"></i>
+                    <p>Impossible de charger l'image.</p>
+                  </div>
+                </div>
+              } @else {
+                <div class="bkarch-preview-fallback">
+                  <i class="bi bi-file-earmark-zip bkarch-preview-fallback__icon"></i>
+                  <p>Aperçu non disponible pour ce format
+                     <strong>(.{{ getExtension(d.url) }})</strong>.</p>
+                  <div class="bkarch-preview-fallback__actions">
+                    <a [href]="d.url" target="_blank" class="bkarch-btn-primary">
+                      <i class="bi bi-box-arrow-up-right me-1"></i>Ouvrir
+                    </a>
+                    <a [href]="d.url" download class="bkarch-btn-secondary">
+                      <i class="bi bi-download me-1"></i>Télécharger
+                    </a>
+                  </div>
+                </div>
+              }
+            </div>
+
+          </div>
+        }
+
+      </div><!-- /content-layout -->
+    </div><!-- /main -->
+  </div><!-- /layout -->
+</div><!-- /wrapper -->
+
+
+<!-- ══════════════════════════════════════════════════════════
+     CONFIRMATION SUPPRESSION
+══════════════════════════════════════════════════════════ -->
+@if (confirmDeleteId() !== null) {
+  <div class="bkarch-confirm-backdrop" (click)="cancelDelete()">
+    <div class="bkarch-confirm-box" (click)="$event.stopPropagation()">
+      <div class="bkarch-confirm-icon"><i class="bi bi-trash3-fill"></i></div>
+      <h6>Supprimer ce document ?</h6>
+      <p>Le fichier et ses vecteurs ChromaDB seront définitivement supprimés.</p>
+      <div class="bkarch-confirm-actions">
+        <button class="bkarch-btn-ghost"   (click)="cancelDelete()">Annuler</button>
+        <button class="bkarch-btn-danger"  (click)="confirmDelete()">Supprimer</button>
+      </div>
+    </div>
+  </div>
+}
+
+
+<!-- ══════════════════════════════════════════════════════════
+     MODAL BOOTSTRAP — ARCHIVER
+══════════════════════════════════════════════════════════ -->
+<div class="modal fade" id="archModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+
+      <div class="modal-header">
+        <h5 class="modal-title">
+          <i class="bi bi-archive me-2"></i>Archiver un document
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"
+                (click)="closeModal()"></button>
+      </div>
+
+      <div class="modal-body">
+        <form [formGroup]="documentForm" (ngSubmit)="creationDocument()">
+          <div class="row">
+
+            <!-- Nom -->
+            <div class="col-md-6 mb-3">
+              <div class="input-group">
+                <label class="input-group-text">
+                  <i class="bi bi-tag me-1"></i>Nom
+                </label>
+                <input type="text" class="form-control"
+                       formControlName="nom"
+                       placeholder="Ex: Cours_Algo_L1_2024"
+                       [class.is-invalid]="documentForm.get('nom')?.invalid
+                                        && documentForm.get('nom')?.touched" />
+              </div>
+              @if (documentForm.get('nom')?.invalid && documentForm.get('nom')?.touched) {
+                <small class="text-danger ms-1">Le nom est obligatoire.</small>
+              }
+            </div>
+
+            <!-- Département -->
+            <div class="col-md-6 mb-3">
+              <div class="input-group">
+                <label class="input-group-text">
+                  <i class="bi bi-building me-1"></i>Département
+                </label>
+                <select class="form-select" formControlName="departement"
+                        [class.is-invalid]="documentForm.get('departement')?.invalid
+                                         && documentForm.get('departement')?.touched">
+                  <option value="">— Choisir —</option>
+                  @for (dept of listDepartement(); track dept.id) {
+                    <option [value]="dept.id">{{ dept.intitule }}</option>
+                  }
+                </select>
+              </div>
+              @if (documentForm.get('departement')?.invalid && documentForm.get('departement')?.touched) {
+                <small class="text-danger ms-1">Le département est obligatoire.</small>
+              }
+            </div>
+
+            <!-- Fichier -->
+            <div class="col-12 mb-3">
+              <div class="input-group">
+                <label class="input-group-text" for="archFile">
+                  <i class="bi bi-paperclip me-1"></i>Fichier PDF
+                </label>
+                <input type="file" class="form-control" id="archFile"
+                       accept=".pdf" (change)="selectFile($event)" />
+              </div>
+              <small class="text-muted ms-1">Seuls les fichiers PDF sont acceptés.</small>
+            </div>
+
+          </div>
+
+          @if (submitSuccess()) {
+            <div class="alert alert-success py-2 mb-3">
+              <i class="bi bi-check-circle me-1"></i>
+              Document archivé ! Vectorisation lancée en arrière-plan.
+            </div>
+          }
+          @if (submitError()) {
+            <div class="alert alert-danger py-2 mb-3">
+              <i class="bi bi-x-circle me-1"></i>
+              Une erreur est survenue. Veuillez réessayer.
+            </div>
+          }
+
+          <button type="submit" class="btn btn-primary" [disabled]="isSubmitting()">
+            @if (isSubmitting()) {
+              <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+              Archivage en cours…
+            } @else {
+              <i class="bi bi-archive me-1"></i>Archiver
+            }
+          </button>
+
+        </form>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary"
+                data-bs-dismiss="modal" (click)="closeModal()">
+          <i class="bi bi-x me-1"></i>Fermer
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

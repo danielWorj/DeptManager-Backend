@@ -24,14 +24,68 @@
   </div>
 </div>
 
-<!-- ══ FILTRE RÉPARTITION ══ -->
+<!-- ══ FILTRES EN CASCADE : Département → Filière → Niveau → Répartition ══ -->
 <div class="nm-filter-card">
   <div class="nm-filter-title">
-    <i class="bi bi-funnel-fill"></i> Sélectionner une répartition
+    <i class="bi bi-funnel-fill"></i> Filtrer les répartitions
   </div>
-  <div class="nm-filter-grid">
 
-    <div style="grid-column: span 3;">
+  <div class="row g-3">
+
+    <!-- Département -->
+    <div class="col-md-3">
+      <div class="nm-filter-label">Département</div>
+      <select class="form-select form-select-sm" (change)="onDepartementChange($event)">
+        <option value="0" [selected]="idDepartementSelected() === 0">
+          -- Tous les départements --
+        </option>
+        @for (d of listDepartement(); track d.id) {
+          <option value="{{ d.id }}" [selected]="idDepartementSelected() === d.id">
+            {{ d.intitule }}
+          </option>
+        }
+      </select>
+    </div>
+
+    <!-- Filière (filtrée par département) -->
+    <div class="col-md-3">
+      <div class="nm-filter-label">Filière</div>
+      <select class="form-select form-select-sm" (change)="onFiliereChange($event)">
+        <option value="0" [selected]="idFiliereSelected() === 0">
+          -- Toutes les filières --
+        </option>
+        @for (f of filieresFiltrees(); track f.id) {
+          <option value="{{ f.id }}" [selected]="idFiliereSelected() === f.id">
+            {{ f.intitule }}
+          </option>
+        }
+      </select>
+    </div>
+
+    <!-- Niveau -->
+    <div class="col-md-3">
+      <div class="nm-filter-label">Niveau</div>
+      <select class="form-select form-select-sm" (change)="onNiveauChange($event)">
+        <option value="0" [selected]="idNiveauSelected() === 0">
+          -- Tous les niveaux --
+        </option>
+        @for (n of listNiveau(); track n.id) {
+          <option value="{{ n.id }}" [selected]="idNiveauSelected() === n.id">
+            {{ n.intitule }}
+          </option>
+        }
+      </select>
+    </div>
+
+    <!-- Bouton réinitialiser -->
+    <div class="col-md-3 d-flex align-items-end">
+      <button class="nm-btn nm-btn-outline" style="width:100%;" (click)="resetSelection()">
+        <i class="bi bi-x-circle"></i> Réinitialiser
+      </button>
+    </div>
+
+    <!-- Répartition (résultat des filtres) -->
+    <div class="col-12">
       <div class="nm-filter-label">
         Répartition <span class="nm-required">*</span>
       </div>
@@ -39,21 +93,17 @@
         <option value="0" disabled [selected]="idRepartitionSelected === 0">
           -- Choisir une répartition --
         </option>
-        @for (rep of listRepartition(); track rep.id) {
-          <option value="{{rep.id}}">
+        @for (rep of repartitionsFiltrees(); track rep.id) {
+          <option value="{{ rep.id }}" [selected]="idRepartitionSelected === rep.id">
             {{ rep.matiere?.intitule }}
-            — {{ rep.enseignant?.nom }} {{ rep.enseignant?.prenom }}
             — {{ rep.filiere?.abreviation }} {{ rep.niveau?.intitule }}
             — {{ rep.semestre?.intitule }}
           </option>
         }
       </select>
-    </div>
-
-    <div style="display:flex; align-items:flex-end;">
-      <button class="nm-btn nm-btn-outline" style="width:100%;" (click)="resetSelection()">
-        <i class="bi bi-x-circle"></i> Réinitialiser
-      </button>
+      <div style="font-size:.74rem; color:var(--text-muted); margin-top:4px;">
+        {{ repartitionsFiltrees().length }} répartition(s) correspondante(s)
+      </div>
     </div>
 
   </div>
@@ -215,18 +265,18 @@
             </td>
           </tr>
 
-        } @else if (listNoteByRepartition().length === 0) {
+        } @else if (notesAffichees().length === 0) {
           <tr>
             <td colspan="7">
               <div class="nm-empty-state">
                 <i class="bi bi-clipboard2-x"></i>
-                <p>Aucune note enregistrée pour cette répartition.</p>
+                <p>Aucune note ne correspond à cette recherche.</p>
               </div>
             </td>
           </tr>
 
         } @else {
-          @for (note of listNoteByRepartition(); track note.id; let i = $index) {
+          @for (note of notesAffichees(); track note.id; let i = $index) {
             <tr>
               <td style="color:var(--text-muted); font-size:.75rem;">{{ i + 1 }}</td>
 
@@ -289,7 +339,7 @@
   </div>
 
   <div class="nm-pagination">
-    <span>Total : <b>{{ listNoteByRepartition().length }}</b> résultat(s)</span>
+    <span>Total : <b>{{ notesAffichees().length }}</b> résultat(s)</span>
     <div class="nm-page-btns">
       <div class="nm-page-btn"><i class="bi bi-chevron-left"></i></div>
       <div class="nm-page-btn active">1</div>

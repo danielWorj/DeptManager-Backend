@@ -1,0 +1,75 @@
+# Fichier d'integration continue : verifie que le serveur Java, le RAG Python et l'application Angular se construisent
+name: CI # Nom
+
+on: # Ce CI se lance quand on fait un push ou un pull request sur la branche main ou un lancement manuel
+  push:
+    branches: [main] # Quand on push sur la branche main
+  pull_request:
+    branches: [main] # Quand on fait un pull request sur la branche main
+  workflow_dispatch: # Permet de lancer le workflow manuellement
+  workflow_call: # Permet au CD (cd.yaml) de relancer ce CI avant de deployer
+
+concurrency: # Permet de ne pas lancer plusieurs fois le workflow en même temps
+  group: ci-${{ github.workflow }}-${{ github.ref }} # Nom du groupe (distinct quand appele par le CD)
+  cancel-in-progress: true # Annule les workflows en cours si un nouveau est lancé
+
+jobs: # Liste des differents jobs a lancer
+  serveur: # Le job qui lance java
+    name: Serveur Java (Spring Boot) # Nom du job
+    runs-on: ubuntu-latest # OS sur lequel le job va tourner
+    steps: # Liste des etapes du job
+      - uses: actions/checkout@v4 # Etape pour checkout le code
+
+      - uses: actions/setup-java@v4 # Etape pour installer java
+        with:
+          distribution: temurin # Distribution de java
+          java-version: '17' # Version de java
+          cache: maven # Cache pour les dependances Maven
+
+      - name: Build (sans tests pour l'instant) # Etape pour build le projet
+        run: | # Rend mvnw executable puis build le projet sans lancer les tests
+          chmod +x mvnw
+          ./mvnw -B package -DskipTests
+
+  rag: # Le job qui lance le serveur RAG
+    name: Serveur RAG (Python) # Nom du job
+    runs-on: ubuntu-latest # OS sur lequel le job va tourner
+    defaults:
+      run:
+        working-directory: src/main/resources/templates/RAG Ollama # Dossier du RAG
+    steps: # Liste des etapes du job
+      - uses: actions/checkout@v4 # Etape pour checkout le code
+
+      - uses: actions/setup-python@v5 # Etape pour installer python
+        with:
+          python-version: '3.11' # Version de python
+          cache: pip # Cache pour pip
+          cache-dependency-path: src/main/resources/templates/RAG Ollama/requirements.txt # Fichier de requirements pour le cache
+
+      - name: Installer les dépendances # Etape pour installer les dependances
+        run: pip install -r requirements.txt # Commande pour installer les dependances
+
+      - name: Vérifier la syntaxe # Etape pour verifier que app.py n'a pas d'erreur de syntaxe
+        run: python -m py_compile app.py # Commande pour compiler app.py
+
+  web: # Le job qui lance le serveur web
+    name: Application Web (Angular) # Nom du job
+    runs-on: ubuntu-latest # OS sur lequel le job va tourner
+    defaults:
+      run:
+        working-directory: src/main/resources/templates/deptwebapp # Dossier de l'application Angular
+    steps: # Liste des etapes du job
+      - uses: actions/checkout@v4 # Etape pour checkout le code
+
+      - name: Install Node.js # Etape pour installer node.js
+        uses: actions/setup-node@v4 # Action pour installer node.js
+        with:
+          node-version: '22' # Version de node.js
+          cache: npm # Cache pour npm
+          cache-dependency-path: src/main/resources/templates/deptwebapp/package-lock.json # Fichier lock pour le cache
+
+      - name: Installer les dépendances # Etape pour installer les dependances
+        run: npm ci # Commande pour installer les dependances (version exacte du package-lock.json)
+
+      - name: Build # Etape pour build le projet
+        run: npm run build # Commande pour build le projet (production par defaut)

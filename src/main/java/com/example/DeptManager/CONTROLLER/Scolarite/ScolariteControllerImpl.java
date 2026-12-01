@@ -97,6 +97,8 @@ public class ScolariteControllerImpl implements ScolariteControllerInt {
         matiereDB.setCode(matiereDTO.getCode());
         matiereDB.setCredit(matiereDTO.getCredit());
         matiereDB.setSeance(matiereDTO.getSeance());
+
+        this.matiereRepository.save(matiereDB);
         return ResponseEntity.ok(new ServerReponse("Creation de la matiere", true));
     }
 

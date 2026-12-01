@@ -1,13 +1,15 @@
-
-#Pour la production
+#pour les test
 spring:
   application:
-    name: DeptManager
+    name: halldb
+  # Lit les secrets dans le fichier .env a la racine du projet (non versionne) s'il existe
+  config:
+    import: optional:file:.env[.properties]
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: ${JDBC_DATASOURCE_URL}
-    username: ${JDBC_DATASOURCE_USERNAME}
-    password: ${JDBC_DATASOURCE_PASSWORD}
+    url: jdbc:mysql://localhost:3306/deptmanagerdb?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC
+    username: dan
+    password: dan
   jpa:
     show-sql: true
     hibernate:
@@ -17,7 +19,30 @@ spring:
     multipart:
       max-file-size: 500MB
       max-request-size: 500MB
+# Secrets Cloudinary : variables d'environnement ou fichier .env (voir .env.example)
 cloudinary:
-  cloud-name: ${CLOUDINARY_NAME}
-  api-key: ${CLOUDINARY_API_KEY}
-  api-secret: ${CLOUDINARY_API_SECRET}
+  cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+  api-key: ${CLOUDINARY_API_KEY:}
+  api-secret: ${CLOUDINARY_API_SECRET:}
+#Pour la production
+#spring:
+#  application:
+#    name: DeptManager
+#  datasource:
+#    driver-class-name: com.mysql.cj.jdbc.Driver
+#    url: ${JDBC_DATASOURCE_URL}
+#    username: ${JDBC_DATASOURCE_USERNAME}
+#    password: ${JDBC_DATASOURCE_PASSWORD}
+#  jpa:
+#    show-sql: true
+#    hibernate:
+#      ddl-auto: update
+#    database-platform: org.hibernate.dialect.MySQLDialect
+#  servlet:
+#    multipart:
+#      max-file-size: 500MB
+#      max-request-size: 500MB
+#cloudinary:
+#  cloud-name: ${CLOUDINARY_NAME}
+#  api-key: ${CLOUDINARY_API_KEY}
+#  api-secret: ${CLOUDINARY_API_SECRET}

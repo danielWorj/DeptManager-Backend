@@ -1,5 +1,6 @@
 //const api = "https://deptmanager-backend.onrender.com/deptmanager/api";  //End points final 
 
+//Ceci ppir les test en local
 const api = "http://localhost:8080/deptmanager/api";
 
 const authapi = `${api}/auth`; 
@@ -12,6 +13,7 @@ const evaluationapi = `${api}/note`;
 const databaseapi = `${api}/database`; 
 
 const ai = "http://localhost:5000/api/";
+const RAG_BASE = "http://localhost:5000";
 
 
 export const DeptManager ={
@@ -256,5 +258,22 @@ export const DeptManager ={
     }, 
     DB :{
         reset : `${databaseapi}/reset`
-    }
+    }, 
+     Departement: {
+        all:   `${RAG_BASE}/api/departements`,
+        byId:  `${RAG_BASE}/api/departements/`,          // + id
+        stats: `${RAG_BASE}/api/departements/`,          // + id + /stats
+        docs:  `${RAG_BASE}/api/departements/`,          // + id + /documents
+    },
+    
+    Document: {
+        all:    `${RAG_BASE}/api/documents`,
+        byId:   `${RAG_BASE}/api/documents/`,            // + id
+        create: `${RAG_BASE}/api/documents`,             // POST multipart/form-data
+        delete: `${RAG_BASE}/api/documents/`,            // + id  DELETE
+    },
+    
+    Query: {
+        ask: `${RAG_BASE}/api/query`,                    // POST JSON
+    },
 }

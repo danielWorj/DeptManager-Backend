@@ -1,0 +1,14 @@
+# Contexte de build du backend Spring Boot (Dockerfile a la racine)
+.git
+.github
+.idea
+.vscode
+target
+*.env
+.env*
+
+# Le front Angular et le RAG ont leurs propres images :
+# on ne garde que le dossier des fichiers uploades (contenu initial du volume partage)
+src/main/resources/templates/**
+!src/main/resources/templates/deptwebapp/public/assets/file
+!src/main/resources/templates/deptwebapp/public/assets/file/**

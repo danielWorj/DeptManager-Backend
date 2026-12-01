@@ -1,0 +1,7 @@
+API_KEY.txt
+test
+__pycache__
+*.pyc
+.venv
+venv
+.env

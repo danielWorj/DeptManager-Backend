@@ -179,23 +179,31 @@ public class UtilisateurControllerImpl implements UtilisateurControllerInt{
     public ResponseEntity<ServerReponse> createEtudiant(String etudiant) {
         EtudiantDTO etudiantDTO = new ObjectMapper().readValue(etudiant, EtudiantDTO.class);
 
-        Etudiant etudiantDB = new Etudiant();
+        Etudiant etudiantExistant = this.etudiantRepository.findByMatricule(etudiantDTO.getMatricule()).orElse(null);
+        if (Objects.isNull(etudiantExistant)){
+            Etudiant etudiantDB = new Etudiant();
 
-        etudiantDB.setNom(etudiantDTO.getNom());
-        etudiantDB.setPrenom(etudiantDTO.getPrenom());
-        etudiantDB.setEmail(etudiantDTO.getEmail());
-        etudiantDB.setTelephone(etudiantDTO.getTelephone());
-        etudiantDB.setMatricule(etudiantDTO.getMatricule());
-        etudiantDB.setAnneeAcademique(this.anneeAcademiqueRepository.findByStatusIsTrue().orElse(null));
-        etudiantDB.setFiliere(this.filiereRepository.findById(etudiantDTO.getFiliere()).orElse(null));
-        etudiantDB.setNiveau(this.niveauRepository.findById(etudiantDTO.getNiveau()).orElse(null));
-        etudiantDB.setDateCreation(LocalDate.now());
-        etudiantDB.setRole(2);
-        etudiantDB.setStatus(false);
+            etudiantDB.setNom(etudiantDTO.getNom());
+            etudiantDB.setPrenom(etudiantDTO.getPrenom());
+            etudiantDB.setEmail(etudiantDTO.getEmail());
+            etudiantDB.setTelephone(etudiantDTO.getTelephone());
+            //constrcution du password
+            String falsepwd = etudiantDTO.getMatricule()+"OO";
+            etudiantDB.setPassword(falsepwd);
+            etudiantDB.setMatricule(etudiantDTO.getMatricule());
+            etudiantDB.setAnneeAcademique(this.anneeAcademiqueRepository.findByStatusIsTrue().orElse(null));
+            etudiantDB.setFiliere(this.filiereRepository.findById(etudiantDTO.getFiliere()).orElse(null));
+            etudiantDB.setNiveau(this.niveauRepository.findById(etudiantDTO.getNiveau()).orElse(null));
+            etudiantDB.setDateCreation(LocalDate.now());
+            etudiantDB.setRole(2);
+            etudiantDB.setStatus(false);
 
-        this.etudiantRepository.save(etudiantDB);
+            this.etudiantRepository.save(etudiantDB);
 
-        return ResponseEntity.ok(new ServerReponse("Enseignant cree avec success", true));
+            return ResponseEntity.ok(new ServerReponse("Etudiant cree avec success", true));
+        }else {
+            return ResponseEntity.ok(new ServerReponse("Erreur creation: Matricule existant", true));
+        }
 
     }
 

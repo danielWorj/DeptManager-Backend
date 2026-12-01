@@ -213,6 +213,18 @@
           <div>Notes</div>
         </a>
       </li>
+      <!-- ── ARCHIVAGE ── -->
+      <li class="menu-header small text-uppercase"><span class="menu-header-text">Archivage</span></li>
+
+      <li class="menu-item">
+        <a routerLink="admin-archive"
+           class="menu-link"
+           [class.active]="activeItem() === 'archive'"
+           (click)="setActive('archive')">
+          <i class="menu-icon bx bx-notepad"></i>
+          <div>Archivage</div>
+        </a>
+      </li>
 
       <!-- ── REQUÊTES ── -->
       <li class="menu-header small text-uppercase"><span class="menu-header-text">Requêtes</span></li>

@@ -4,6 +4,7 @@ import com.example.DeptManager.DTO.HoraireDTO;
 import com.example.DeptManager.ENTITY.Horaire.Horaire;
 import com.example.DeptManager.ENTITY.Horaire.Jour;
 import com.example.DeptManager.ENTITY.Horaire.Periode;
+import com.example.DeptManager.ENTITY.Scolarite.Repartition;
 import com.example.DeptManager.ENTITY.Server.ServerReponse;
 import com.example.DeptManager.ENTITY.Structure.Filiere;
 import com.example.DeptManager.ENTITY.Structure.Niveau;
@@ -79,16 +80,36 @@ public class HoraireControllerImpl implements HoraireControllerInt {
     public ResponseEntity<ServerReponse> creationHoraire(String horaire) {
         HoraireDTO horaireDTO = new ObjectMapper().readValue(horaire, HoraireDTO.class);
 
-        Horaire horaireDB = new Horaire();
+        Horaire horairedb = this.horaireRepository.findHoraireBySalleJourAndPeriode(
+                horaireDTO.getSalle(),
+                        horaireDTO.getJour(),
+                                horaireDTO.getPeriode()
 
-        horaireDB.setRepartition(this.repartitionRepository.findById(horaireDTO.getRepartition()).orElse(null));
-        horaireDB.setJour(this.jourRepository.findById(horaireDTO.getJour()).orElse(null));
-        horaireDB.setPeriode(this.periodeRepository.findById(horaireDTO.getPeriode()).orElse(null));
-        horaireDB.setSalle(this.salleRepository.findById(horaireDTO.getSalle()).orElse(null));
+        ).orElse(null);
 
-        this.horaireRepository.save(horaireDB);
+        if (Objects.isNull(horairedb)){
+            Repartition repartition = this.repartitionRepository.findById(horaireDTO.getRepartition()).orElse(null);
 
-        return ResponseEntity.ok(new ServerReponse("Creation horaire creee",true));
+            Horaire horaireAttribue = this.horaireRepository.findByEnseignantAndJourAndPeriode(repartition.getEnseignant().getId(), horaireDTO.getJour(), horaireDTO.getPeriode()).orElse(null);
+
+            if (Objects.isNull(horaireAttribue)){
+                Horaire horaireDB = new Horaire();
+
+                horaireDB.setRepartition(this.repartitionRepository.findById(horaireDTO.getRepartition()).orElse(null));
+                horaireDB.setJour(this.jourRepository.findById(horaireDTO.getJour()).orElse(null));
+                horaireDB.setPeriode(this.periodeRepository.findById(horaireDTO.getPeriode()).orElse(null));
+                horaireDB.setSalle(this.salleRepository.findById(horaireDTO.getSalle()).orElse(null));
+
+                this.horaireRepository.save(horaireDB);
+
+                return ResponseEntity.ok(new ServerReponse("L'horaire a bien ete enregistre",true));
+            }else{
+                return ResponseEntity.ok(new ServerReponse("Cet enseignant est deja occupe a cette periode",true));
+            }
+        }else {
+            return ResponseEntity.ok(new ServerReponse("Cette periode est deja prise dans cette classe",true));
+
+        }
     }
 
     @Override

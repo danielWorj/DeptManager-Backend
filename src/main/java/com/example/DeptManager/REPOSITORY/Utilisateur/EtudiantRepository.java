@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface EtudiantRepository extends JpaRepository<Etudiant,Integer> {
 
@@ -21,4 +22,6 @@ public interface EtudiantRepository extends JpaRepository<Etudiant,Integer> {
     List<Etudiant> findByNiveauAndFiliere(Niveau niveau, Filiere filiere);
     List<Etudiant> findByFiliereAndNiveau(Filiere filiere, Niveau niveau);
     List<Etudiant> findByAnneeAcademiqueAndFiliereAndNiveau(AnneeAcademique anneeAcademique,  Filiere filiere, Niveau niveau);
+
+    Optional<Etudiant> findByMatricule(String matricule);
 }

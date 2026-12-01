@@ -1,0 +1,87 @@
+# Lance toute la stack DeptManager :
+#   web (Angular SSR)  -> http://localhost:4000
+#   backend (Spring)   -> http://localhost:8080/deptmanager/api
+#   rag (Flask/Groq)   -> http://localhost:5000
+#   mysql              -> réseau interne uniquement
+#
+# Usage local :   docker compose up -d --build
+# Sur un serveur : docker compose pull && docker compose up -d   (images publiées par le CD)
+
+name: deptmanager
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-deptmanagerdb}
+      MYSQL_USER: ${MYSQL_USER:-dan}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-dan}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  backend:
+    image: ${IMAGE_PREFIX:-deptmanager}-backend:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      # Surcharge application.yaml (binding automatique des variables d'environnement Spring)
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-deptmanagerdb}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-dan}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-dan}
+      SPRING_JPA_SHOW_SQL: ${SPRING_JPA_SHOW_SQL:-false}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    volumes:
+      - notes-pdf:/app/src/main/resources/static/notes
+      - planning-pdf:/app/src/main/resources/static/planning
+      - uploads:/app/src/main/resources/templates/deptwebapp/public/assets/file
+
+  rag:
+    image: ${IMAGE_PREFIX:-deptmanager}-rag:${IMAGE_TAG:-latest}
+    build:
+      context: ./src/main/resources/templates/RAG Ollama
+    restart: unless-stopped
+    environment:
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    ports:
+      - "${RAG_PORT:-5000}:5000"
+
+  web:
+    image: ${IMAGE_PREFIX:-deptmanager}-web:${IMAGE_TAG:-latest}
+    build:
+      context: ./src/main/resources/templates/deptwebapp
+      args:
+        # URLs vues par le NAVIGATEUR (pas par les conteneurs)
+        API_URL: ${PUBLIC_API_URL:-http://localhost:8080}
+        RAG_URL: ${PUBLIC_RAG_URL:-http://localhost:5000}
+    restart: unless-stopped
+    depends_on:
+      - backend
+      - rag
+    ports:
+      - "${WEB_PORT:-4000}:4000"
+    volumes:
+      # Fichiers uploadés par le backend, servis par le front sous /assets/file
+      - uploads:/app/dist/deptwebapp/browser/assets/file
+
+volumes:
+  mysql-data:
+  notes-pdf:
+  planning-pdf:
+  uploads:

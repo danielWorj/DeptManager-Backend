@@ -31,7 +31,6 @@ public interface ScolariteControllerInt {
     ResponseEntity<ServerReponse> deleteMatiere(@PathVariable Integer id);
 
     ///Documention
-
     @GetMapping("/document/all")
     ResponseEntity<List<Document>> findAllDocument();
     @GetMapping("/document/all/bymatiere/{id}")
@@ -92,8 +91,8 @@ public interface ScolariteControllerInt {
     @GetMapping("/semestre/delete/{id}")
     ResponseEntity<ServerReponse> deleteSemestre(@PathVariable Integer id);
 
-    //ANNEE ACADEMIQUE
 
+    //ANNEE ACADEMIQUE
     @GetMapping("/anneeacademique/all")
     ResponseEntity<List<AnneeAcademique>> findAllAnneeAcademique();
     @GetMapping("/anneeacademique/active/{id}")

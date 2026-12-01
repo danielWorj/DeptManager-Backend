@@ -44,7 +44,10 @@ export const routes: Routes = [
                     path: 'admin-requete', 
                     loadComponent : ()=>import('./Components/Admin/requete/requete').then(r => r.RequeteC)
                 },
-                
+                {
+                    path: 'admin-archive', 
+                    loadComponent : ()=>import('./Components/Admin/archivage/archivage').then(r => r.Archivage)
+                },
                 {
                     path: 'admin-actualite', 
                     loadComponent : ()=>import('./Components/Admin/actualite/actualite').then(a => a.ActualiteE)

@@ -20,6 +20,10 @@ public class AuthentificationControllerImpl implements AuthentificationControlle
     public ResponseEntity<BasicAuthData> basicLoginSysteme(String authdata) {
         BasicAuthDTO basicAuthDTO = new ObjectMapper().readValue(authdata, BasicAuthDTO.class);
 
+        System.out.println("**********************************************");
+
+        System.out.println(this.utilisateurRepository.findAll());
+        System.out.println("***********************************************");
         Utilisateur utilisateur = this.utilisateurRepository.findByEmailAndPassword(basicAuthDTO.getEmail(), basicAuthDTO.getPassword()).orElse(null);
 
         System.out.println("Le nom de l'utilisateur est : " + utilisateur.getNom());

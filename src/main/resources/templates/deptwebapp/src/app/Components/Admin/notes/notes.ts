@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, signal, computed } from '@angular/core';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { NgClass } from '@angular/common';
 import { Chart, registerables } from 'chart.js';
@@ -12,6 +12,10 @@ import { TypeEvaluation } from '../../../Core/Model/Evaluation/TypeEvaluation';
 import { ResponseServer } from '../../../Core/Model/Server/ResponseServer';
 import { Etudiant } from '../../../Core/Model/Utilisateur/Etudiant';
 import { UtilisateurService } from '../../../Core/Service/Utilisateur/utilisateur-service';
+import { Departement } from '../../../Core/Model/Structure/Departement';
+import { Filiere } from '../../../Core/Model/Structure/Filiere';
+import { ConfigService } from '../../../Core/Service/Config/config-service';
+import { Niveau } from '../../../Core/Model/Structure/Niveau';
 
 @Component({
   selector: 'app-notes',
@@ -30,6 +34,7 @@ export class NotesC {
   constructor(
     private fb: FormBuilder,
     private scolariteService: ScolariteService,
+    private configService: ConfigService,
     private utilisateurService: UtilisateurService,
     private evaluationService: EvaluationService
   ) {
@@ -51,16 +56,20 @@ export class NotesC {
   }
 
   loadPage(): void {
-    this.getAllRepartitionEnseignant(this.idEnseignant());
+    this.getAllRepartition();
     this.getAllTypeEvalution();
+    // ── CORRECTION : ces appels manquaient, les listes des filtres restaient vides
+    this.getAllDepartement();
+    this.getAllFiliere();
+    this.getAllNiveau();
   }
 
   // ─── Répartitions ────────────────────────────────────────────────────────────
 
   listRepartition = signal<Repartition[]>([]);
 
-  getAllRepartitionEnseignant(id: number): void {
-    this.scolariteService.getAllRepartitionByEnseignant(id).subscribe({
+  getAllRepartition(): void {
+    this.scolariteService.getAllRepartition().subscribe({
       next: (data: Repartition[]) => {
         this.listRepartition.set(data);
         console.log('repartitions :', data);
@@ -72,13 +81,15 @@ export class NotesC {
   idRepartitionSelected = 0;
   repartitionSelected = signal<Repartition | null>(null);
 
-  selectRepartition(event: Event): void {
-    this.idRepartitionSelected = Number((event.target as HTMLSelectElement).value);
+  selectRepartition(id: number): void {
+    this.idRepartitionSelected = id;
     this.repartitionSelected.set(
       this.listRepartition().find(r => r.id === this.idRepartitionSelected) ?? null
     );
-    this.findDataForRepartition();
-    this.getEtudiantByRepartition(this.idRepartitionSelected);
+    if (this.idRepartitionSelected !== 0) {
+      this.findDataForRepartition();
+      this.getEtudiantByRepartition(this.idRepartitionSelected);
+    }
   }
 
   idFiliereInRepartition = signal<number>(0);
@@ -86,24 +97,85 @@ export class NotesC {
   idAnneeInRepartition   = signal<number>(0);
 
   findDataForRepartition(): void {
-    const rep = this.repartitionSelected()!;
+    const rep = this.repartitionSelected();
+    if (!rep) return;
     this.idAnneeInRepartition.set(rep.semestre.anneeAcademique.id);
     this.idFiliereInRepartition.set(rep.filiere.id);
     this.idNiveauInRepartition.set(rep.niveau.id);
   }
 
-  onRepartitionChange(event: Event): void {
-    this.selectRepartition(event);
-    this.getAllNoteByRepartition(this.idRepartitionSelected);
+  // ─── FILTRE EN CASCADE : Departement → Filiere → Niveau → Repartition ─────────
+
+  idDepartementSelected = signal<number>(0);
+  idFiliereSelected     = signal<number>(0);
+  idNiveauSelected      = signal<number>(0);
+
+  // Filieres filtrées selon le departement choisi
+  filieresFiltrees = computed<Filiere[]>(() => {
+    const idDep = this.idDepartementSelected();
+    if (!idDep) return this.listFiliere();
+    return this.listFiliere().filter(f => f.departement?.id === idDep);
+  });
+
+  // Repartitions filtrées selon departement / filiere / niveau
+  repartitionsFiltrees = computed<Repartition[]>(() => {
+    const idDep    = this.idDepartementSelected();
+    const idFil    = this.idFiliereSelected();
+    const idNiv    = this.idNiveauSelected();
+    return this.listRepartition().filter(r => {
+      const okDep = !idDep || r.filiere?.departement?.id === idDep;
+      const okFil = !idFil || r.filiere?.id === idFil;
+      const okNiv = !idNiv || r.niveau?.id === idNiv;
+      return okDep && okFil && okNiv;
+    });
+  });
+
+  onDepartementChange(event: Event): void {
+    const id = Number((event.target as HTMLSelectElement).value);
+    this.idDepartementSelected.set(id);
+    // Reset des niveaux inférieurs dans la cascade
+    this.idFiliereSelected.set(0);
+    this.idNiveauSelected.set(0);
+    this.clearRepartitionSelection();
   }
 
-  resetSelection(): void {
+  onFiliereChange(event: Event): void {
+    const id = Number((event.target as HTMLSelectElement).value);
+    this.idFiliereSelected.set(id);
+    this.idNiveauSelected.set(0);
+    this.clearRepartitionSelection();
+  }
+
+  onNiveauChange(event: Event): void {
+    const id = Number((event.target as HTMLSelectElement).value);
+    this.idNiveauSelected.set(id);
+    this.clearRepartitionSelection();
+  }
+
+  // Sélection finale d'une répartition dans la liste filtrée
+  onRepartitionChange(event: Event): void {
+    const id = Number((event.target as HTMLSelectElement).value);
+    this.selectRepartition(id);
+    if (id !== 0) {
+      this.getAllNoteByRepartition(id);
+    }
+  }
+
+  // Vide uniquement la sélection de répartition (sans toucher aux filtres)
+  private clearRepartitionSelection(): void {
     this.idRepartitionSelected = 0;
     this.repartitionSelected.set(null);
     this.listNoteByRepartition.set([]);
     this.listEtudiantByRepartition.set([]);
     this.barChartInstance?.destroy();
     this.barChartInstance = null;
+  }
+
+  resetSelection(): void {
+    this.idDepartementSelected.set(0);
+    this.idFiliereSelected.set(0);
+    this.idNiveauSelected.set(0);
+    this.clearRepartitionSelection();
   }
 
   // ─── Notes ───────────────────────────────────────────────────────────────────
@@ -114,6 +186,32 @@ export class NotesC {
     this.evaluationService.getAllNotebyRepartition(id).subscribe({
       next: (data: Note[]) => this.listNoteByRepartition.set(data),
       error: () => console.log('Fetch list note : failed'),
+    });
+  }
+
+  // ─── Données des filtres (departement / filiere / niveau) ─────────────────────
+
+  listDepartement = signal<Departement[]>([]);
+  getAllDepartement(): void {
+    this.configService.getAllDepartement().subscribe({
+      next: (data: Departement[]) => this.listDepartement.set(data),
+      error: () => console.log('Fetch list departement : failed'),
+    });
+  }
+
+  listFiliere = signal<Filiere[]>([]);
+  getAllFiliere(): void {
+    this.configService.getAllFiliere().subscribe({
+      next: (data: Filiere[]) => this.listFiliere.set(data),
+      error: () => console.log('Fetch list filiere : failed'),
+    });
+  }
+
+  listNiveau = signal<Niveau[]>([]);
+  getAllNiveau(): void {
+    this.configService.getAllNiveau().subscribe({
+      next: (data: Niveau[]) => this.listNiveau.set(data),
+      error: () => console.log('Fetch list niveau : failed'),
     });
   }
 
@@ -198,9 +296,25 @@ export class NotesC {
 
   // ─── Recherche ───────────────────────────────────────────────────────────────
 
+  termeRecherche = signal<string>('');
+
   onSearch(event: Event): void {
     const term = (event.target as HTMLInputElement).value.toLowerCase();
+    this.termeRecherche.set(term);
   }
+
+  // Notes affichées après application de la recherche texte
+  notesAffichees = computed<Note[]>(() => {
+    const term = this.termeRecherche().trim();
+    const notes = this.listNoteByRepartition();
+    if (!term) return notes;
+    return notes.filter(n => {
+      const nom  = (n.etudiant?.nom ?? '').toLowerCase();
+      const pre  = (n.etudiant?.prenom ?? '').toLowerCase();
+      const mat  = (n.etudiant?.matricule ?? '').toLowerCase();
+      return nom.includes(term) || pre.includes(term) || mat.includes(term);
+    });
+  });
 
   // ─── Statistiques ────────────────────────────────────────────────────────────
 
@@ -219,13 +333,6 @@ export class NotesC {
 
   // ── Graphique distribution des notes ─────────────────────────────────────────
 
-  /**
-   * Construit les tableaux labels / data pour le bar chart.
-   * Pattern identique à constructData() / constructDataNiveau() dans etudiant-c.
-   *
-   * On regroupe par tranches de 2 points (10 barres au total) pour que
-   * le graphe reste lisible même avec une petite classe.
-   */
   private barLabels: string[] = [];
   private barData:   number[] = [];
 
@@ -251,15 +358,6 @@ export class NotesC {
     );
   }
 
-  /**
-   * Dessine le bar chart.
-   * Pattern identique à graphEvolutionEtudiantByFiliere() dans etudiant-c :
-   *   1. Récupérer le canvas par id
-   *   2. Détruire l'instance précédente
-   *   3. Créer le nouveau Chart
-   *
-   * Couleurs : rouge pour les tranches < 10 (échec), vert pour >= 10 (réussite).
-   */
   graphDistributionNotes(): void {
     const canvas = document.getElementById('barChartNotes') as HTMLCanvasElement | null;
     if (!canvas) { console.error('Canvas #barChartNotes introuvable'); return; }
@@ -270,7 +368,6 @@ export class NotesC {
     const ctx = canvas.getContext('2d');
     if (!ctx) { console.error('Contexte 2D indisponible'); return; }
 
-    // Dégradés vertical (même technique que etudiant-c)
     const gradientVert  = ctx.createLinearGradient(0, 0, 0, 380);
     gradientVert.addColorStop(0, 'rgba(40, 199, 111, 0.85)');
     gradientVert.addColorStop(1, 'rgba(40, 199, 111, 0.15)');
@@ -344,10 +441,6 @@ export class NotesC {
     });
   }
 
-  /**
-   * Point d'entrée appelé depuis le bouton accordion "Statistiques".
-   * Pattern identique à getStats() dans etudiant-c.
-   */
   getStats(): void {
     this.constructDataDistribution();
     this.graphDistributionNotes();

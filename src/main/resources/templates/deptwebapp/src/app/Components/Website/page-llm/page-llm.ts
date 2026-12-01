@@ -1,230 +1,242 @@
 import {
   Component,
-  inject,
   signal,
   computed,
+  inject,
   OnInit,
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   ElementRef,
   ViewChild,
   AfterViewChecked,
 } from '@angular/core';
-import { AiService } from '../../../Core/Service/Ai/ai-service';
-import { AiSearchResponse, AiSearchSource, AiStatusResponse } from '../../../Core/Model/Ai/AiReponse';
+import { RagService }                        from '../../../Core/Service/rag/ragservice';
+import { RagDepartement, RagDocument, RagResponse, RagSource } from '../../../Core/Model/RAG/ragmodel';
 
+// ── Types locaux ──────────────────────────────────────────────────────────────
 
-// Suggestions pré-définies (peuvent être chargées depuis l'API)
-export interface SuggestionCard {
-  icon: string;
-  dept: string;
-  label: string;
-  question: string;
+export interface SourceWithScore extends RagSource {
+  source: string;   // alias de `nom` pour compatibilité template
 }
 
+// ── Composant ─────────────────────────────────────────────────────────────────
+
 @Component({
-  selector: 'app-ai-search',
-  standalone: true,
-  templateUrl: './page-llm.html',
-  styleUrls: ['./page-llm.css'],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  selector:          'app-page-llm',
+  standalone:        true,
+  imports:           [],
+  templateUrl:       './page-llm.html',
+  styleUrls:         ['./page-llm.css'],
+  changeDetection:   ChangeDetectionStrategy.OnPush,
 })
-export class PageLlm implements OnInit,AfterViewChecked {
-  private readonly searchService = inject(AiService);
- 
+export class PageLlm implements OnInit, AfterViewChecked {
+
+  private readonly ragService = inject(RagService);
+  private readonly cdr        = inject(ChangeDetectorRef);
+
   @ViewChild('chatViewport') chatViewport!: ElementRef<HTMLDivElement>;
- 
-  // ── Signaux d'état ────────────────────────────────────────────────────────
-  readonly searchQuery    = signal<string>('');
-  readonly selectedDept   = signal<string>('Tous');
-  readonly searchResult   = signal<AiSearchResponse | null>(null);
-  readonly isLoading      = signal<boolean>(false);
-  readonly isIndexing     = signal<boolean>(false);
-  readonly loadingMessage = signal<string>('Consultation de la base documentaire…');
-  readonly errorMessage   = signal<string | null>(null);
-  readonly serverStatus   = signal<AiStatusResponse | null>(null);
-  readonly showResults    = signal<boolean>(false);
- 
+  @ViewChild('queryTextarea') queryTextarea!: ElementRef<HTMLTextAreaElement>;
+
   private shouldScrollToBottom = false;
- 
-  // ── Signaux calculés ──────────────────────────────────────────────────────
-  readonly hasResults = computed(
-    () => this.searchResult() !== null && !this.isLoading()
-  );
- 
-  readonly sourcesWithScore = computed<AiSearchSource[]>(() => {
+
+  // ── Données ───────────────────────────────────────────────────────────────
+  listDepartement  = signal<RagDepartement[]>([]);
+  listDocument     = signal<RagDocument[]>([]);
+  listDocSave      = signal<RagDocument[]>([]);
+
+  // ── État UI ───────────────────────────────────────────────────────────────
+  activeDept      = signal<number | null>(null);
+  searchQuery     = signal<string>('');
+  searchResult    = signal<RagResponse | null>(null);
+  isLoading       = signal<boolean>(false);
+  loadingMessage  = signal<string>('Consultation de la base documentaire…');
+  errorMessage    = signal<string | null>(null);
+  showResults     = signal<boolean>(false);
+  isLoadingDocs   = signal<boolean>(false);
+
+  // ── Computed ──────────────────────────────────────────────────────────────
+  readonly sourcesWithScore = computed<SourceWithScore[]>(() => {
     const r = this.searchResult();
     if (!r) return [];
-    return [...r.sources].sort((a, b) => b.score - a.score);
+    return [...r.sources]
+      .sort((a, b) => b.score - a.score)
+      .map(s => ({ ...s, source: s.nom }));
   });
- 
-  readonly isServerReady = computed(
-    () => this.serverStatus()?.ollama_connected === true
-  );
- 
-  readonly chunksIndexed = computed(
-    () => this.serverStatus()?.chunks_indexed ?? 0
-  );
- 
-  // ── Données statiques ─────────────────────────────────────────────────────
-  readonly departments: string[] = ['Tous', 'GEI', 'GMP', 'ESB', 'IG', 'TC', 'GC'];
- 
-  readonly suggestions: SuggestionCard[] = [
-    {
-      icon: '⚡',
-      dept: 'GEI',
-      label: 'Génie Électrique (GEI)',
-      question: 'Quelles recherches ont été menées sur les systèmes d\'énergie renouvelable au Cameroun ?',
-    },
-    {
-      icon: '🔬',
-      dept: 'ESB',
-      label: 'Sciences de Base (ESB)',
-      question: 'Quelles sont les avancées en mathématiques appliquées et sciences fondamentales ?',
-    },
-    {
-      icon: '🤖',
-      dept: 'IG',
-      label: 'Informatique (IG)',
-      question: 'Quels projets d\'intelligence artificielle et de machine learning ont été développés ?',
-    },
-    {
-      icon: '🌱',
-      dept: 'GEI',
-      label: 'Génie Électrique (GEI)',
-      question: 'Quelles études sur l\'efficacité énergétique des bâtiments ont été réalisées ?',
-    },
-  ];
- 
-  readonly loadingMessages: string[] = [
+
+  readonly activeDeptLabel = computed<string>(() => {
+    const id   = this.activeDept();
+    const dept = this.listDepartement().find(d => d.id === id);
+    return dept?.intitule ?? 'Tous les départements';
+  });
+
+  // ── Messages de chargement rotatifs ──────────────────────────────────────
+  private readonly loadingMessages = [
     'Consultation de la base documentaire…',
     'Analyse sémantique de votre question…',
     'Identification des documents pertinents…',
     'Génération de la synthèse par le LLM…',
   ];
- 
   private loadingInterval?: ReturnType<typeof setInterval>;
- 
+
   // ── Lifecycle ─────────────────────────────────────────────────────────────
   ngOnInit(): void {
-    this.checkServerStatus();
+    this.loadDepartements();
+    this.loadAllDocuments();
   }
- 
+
   ngAfterViewChecked(): void {
     if (this.shouldScrollToBottom) {
       this.scrollToBottom();
       this.shouldScrollToBottom = false;
     }
   }
- 
-  // ── Actions ───────────────────────────────────────────────────────────────
-  checkServerStatus(): void {
-    this.searchService.getStatus().subscribe({
-      next: (status) => this.serverStatus.set(status),
-      error: () => this.serverStatus.set(null),
+
+  // ── Chargement données ────────────────────────────────────────────────────
+  private loadDepartements(): void {
+    this.ragService.getAllDepartements().subscribe({
+      next: (data) => { this.listDepartement.set(data); this.cdr.markForCheck(); },
+      error: () => {},
     });
   }
- 
+
+  private loadAllDocuments(): void {
+    this.isLoadingDocs.set(true);
+    this.ragService.getAllDocuments().subscribe({
+      next: (data) => {
+        this.listDocument.set(data);
+        this.listDocSave.set(data);
+        this.isLoadingDocs.set(false);
+        this.cdr.markForCheck();
+      },
+      error: () => { this.isLoadingDocs.set(false); this.cdr.markForCheck(); },
+    });
+  }
+
+  private loadDocsByDept(id: number): void {
+    this.isLoadingDocs.set(true);
+    this.ragService.getDocumentsByDepartement(id).subscribe({
+      next: (data) => {
+        this.listDocument.set(data);
+        this.listDocSave.set(data);
+        this.isLoadingDocs.set(false);
+        this.cdr.markForCheck();
+      },
+      error: () => { this.isLoadingDocs.set(false); this.cdr.markForCheck(); },
+    });
+  }
+
+  // ── Filtres ───────────────────────────────────────────────────────────────
+  selectDept(id: number | null): void {
+    this.activeDept.set(id);
+    this.showResults.set(false);
+    this.searchResult.set(null);
+    this.errorMessage.set(null);
+    if (id === null) {
+      this.loadAllDocuments();
+    } else {
+      this.loadDocsByDept(id);
+    }
+    this.cdr.markForCheck();
+  }
+
+  // ── Textarea ──────────────────────────────────────────────────────────────
+  onQueryInput(event: Event): void {
+    const el = event.target as HTMLTextAreaElement;
+    this.searchQuery.set(el.value);
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 220) + 'px';
+    this.cdr.markForCheck();
+  }
+
   onEnterKey(event: KeyboardEvent): void {
-    if (event.shiftKey) return; // Shift+Enter → nouvelle ligne
+    if (event.shiftKey) return;
     event.preventDefault();
     this.doSearch();
   }
- 
-  onQueryInput(event: Event): void {
-    const target = event.target as HTMLTextAreaElement;
-    this.searchQuery.set(target.value);
-    // Auto-resize textarea
-    target.style.height = 'auto';
-    target.style.height = Math.min(target.scrollHeight, 140) + 'px';
+
+  clearQuery(): void {
+    this.searchQuery.set('');
+    if (this.queryTextarea?.nativeElement) {
+      this.queryTextarea.nativeElement.style.height = 'auto';
+      this.queryTextarea.nativeElement.focus();
+    }
+    this.cdr.markForCheck();
   }
- 
-  selectDept(dept: string): void {
-    this.selectedDept.set(dept);
-  }
- 
-  applySuggestion(card: SuggestionCard): void {
-    this.selectDept(card.dept);
-    this.searchQuery.set(card.question);
-    this.doSearch();
-  }
- 
+
+  // ── Recherche RAG ─────────────────────────────────────────────────────────
   doSearch(): void {
-    const q = this.searchQuery().trim();
-    if (!q || this.chunksIndexed() === 0) return;
- 
+    const q      = this.searchQuery().trim();
+    const deptId = this.activeDept();
+    if (!q || !deptId) return;
+
     this.isLoading.set(true);
     this.showResults.set(false);
     this.errorMessage.set(null);
     this.searchResult.set(null);
     this.shouldScrollToBottom = true;
- 
+    this.cdr.markForCheck();
+
     let idx = 0;
     this.loadingMessage.set(this.loadingMessages[0]);
     this.loadingInterval = setInterval(() => {
       idx = (idx + 1) % this.loadingMessages.length;
       this.loadingMessage.set(this.loadingMessages[idx]);
+      this.cdr.markForCheck();
     }, 900);
- 
-    this.searchService.query(q).subscribe({
+
+    this.ragService.ask(q, deptId).subscribe({
       next: (response) => {
         this.clearLoadingInterval();
         this.searchResult.set(response);
         this.isLoading.set(false);
         this.showResults.set(true);
         this.shouldScrollToBottom = true;
+        this.cdr.markForCheck();
       },
       error: (err) => {
         this.clearLoadingInterval();
         this.isLoading.set(false);
-        const msg =
-          err?.error?.error ??
-          'Une erreur est survenue. Vérifiez que le serveur IA est démarré.';
-        this.errorMessage.set(msg);
+        this.errorMessage.set(
+          err?.error?.error ?? 'Une erreur est survenue. Vérifiez que le serveur IA est démarré.'
+        );
         this.shouldScrollToBottom = true;
+        this.cdr.markForCheck();
       },
     });
   }
- 
-  indexDocuments(): void {
-    this.isIndexing.set(true);
+
+  newSearch(): void {
+    this.showResults.set(false);
+    this.searchResult.set(null);
     this.errorMessage.set(null);
- 
-    this.searchService.indexDocuments().subscribe({
-      next: () => {
-        this.isIndexing.set(false);
-        this.checkServerStatus();
-      },
-      error: (err) => {
-        this.isIndexing.set(false);
-        const msg =
-          err?.error?.error ??
-          'Échec de l\'indexation. Vérifiez que des PDFs sont présents dans le dossier docs/.';
-        this.errorMessage.set(msg);
-      },
-    });
+    this.searchQuery.set('');
+    this.cdr.markForCheck();
   }
- 
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
   formatScore(score: number): string {
     return `${Math.round(score * 100)}%`;
   }
- 
-  trackBySource(index: number, source: AiSearchSource): string {
-    return `${source.source}-${source.page}`;
+
+  trackByDept(_: number, d: RagDepartement): number    { return d.id; }
+  trackByDoc(_: number,  d: RagDocument): number       { return d.id; }
+  trackBySource(i: number, s: SourceWithScore): string { return `${s.source}-${s.page}`; }
+
+  isPdf(url: string): boolean {
+    return (url ?? '').toLowerCase().includes('.pdf');
   }
- 
+
   private scrollToBottom(): void {
     try {
       const el = this.chatViewport?.nativeElement;
       if (el) el.scrollTop = el.scrollHeight;
     } catch { /* ignore */ }
   }
- 
+
   private clearLoadingInterval(): void {
     if (this.loadingInterval) {
       clearInterval(this.loadingInterval);
       this.loadingInterval = undefined;
     }
   }
-
-  
 }

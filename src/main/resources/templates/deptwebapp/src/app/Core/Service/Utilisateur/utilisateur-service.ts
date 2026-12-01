@@ -91,7 +91,7 @@ export class UtilisateurService {
     }
 
     deleteEtudiant(id:number):Observable<ResponseServer>{
-      return this.http.delete<ResponseServer>(DeptManager.Utilisateur.Etudiant.delete+id);
+      return this.http.get<ResponseServer>(DeptManager.Utilisateur.Etudiant.delete+id);
     }
 
 

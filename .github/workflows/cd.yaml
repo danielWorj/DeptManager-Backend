@@ -1,0 +1,128 @@
+# Fichier CD pour le deploiement en un clic sur le VPS (avec Docker Compose)
+
+# Le CI est relance et doit passer -> On sauvegarde la base de donnees sur le VPS
+# -> On met a jour le code sur le commit teste par le CI
+# -> On rebuild les images + redemarrage (docker compose) -> Controle de sante de l'app
+# -> Si le controle de sante echoue, on revient automatiquement a la version precedente
+
+# Secrets a creer (Settings > Secrets and variables > Actions > Secrets) :
+#   VPS_HOST            Adresse IP / domaine du VPS
+#   VPS_USER            Utilisateur SSH (doit pouvoir lancer docker, ex: membre du groupe docker)
+#   VPS_KEY             Cle SSH privee
+#   MYSQL_PASSWORD      Mot de passe de l'utilisateur MySQL de l'application
+#   MYSQL_ROOT_PASSWORD Mot de passe root MySQL
+#   GROQ_API_KEY        Cle API Groq pour le RAG
+#   CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET  Identifiants Cloudinary
+# Variables optionnelles (onglet Variables) :
+#   PUBLIC_API_URL      URL du backend vue par le navigateur (ex: http://mon-vps:8080)
+#   PUBLIC_RAG_URL      URL du RAG vue par le navigateur   (ex: http://mon-vps:5000)
+#
+# Prerequis sur le VPS (une seule fois) : Docker + plugin compose installes et
+#   git clone <repo> /opt/Projet-DeptWebApp
+# Attention : MYSQL_PASSWORD n'est pris en compte qu'a la creation du volume MySQL.
+
+name: Deployer en production
+
+on:
+  workflow_dispatch: # Permet de lancer le workflow manuellement (deploiement en un clic)
+
+# Jamais deployer deux instances en meme temps
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+# Liste des jobs a lancer
+jobs:
+  # Job qui lance le CI pour verifier que le code est bon avant de le deployer
+  ci:
+    uses: ./.github/workflows/ci.yaml
+
+  # Job qui deploie le code sur le VPS
+  deploy:
+    name: Deploiement VPS
+    needs: ci # On ne lance le job que si le CI est OK
+    runs-on: ubuntu-latest # OS sur lequel le job va tourner
+    steps:
+      - name: Deployer sur le VPS avec Docker Compose
+        uses: appleboy/ssh-action@v1.2.0 # Action pour se connecter en SSH
+        env: # Valeurs transmises au script distant (via "envs")
+          DEPLOY_SHA: ${{ github.sha }} # Commit teste par le CI
+          MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+          MYSQL_ROOT_PASSWORD: ${{ secrets.MYSQL_ROOT_PASSWORD }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          PUBLIC_API_URL: ${{ vars.PUBLIC_API_URL || 'http://localhost:8080' }}
+          PUBLIC_RAG_URL: ${{ vars.PUBLIC_RAG_URL || 'http://localhost:5000' }}
+        with:
+          host: ${{ secrets.VPS_HOST }} # Adresse du VPS
+          username: ${{ secrets.VPS_USER }} # Nom d'utilisateur du VPS
+          key: ${{ secrets.VPS_KEY }} # Cle SSH pour se connecter au VPS
+          command_timeout: 45m # Le premier build (torch, Angular, Maven) peut etre long
+          envs: DEPLOY_SHA,MYSQL_PASSWORD,MYSQL_ROOT_PASSWORD,GROQ_API_KEY,CLOUDINARY_CLOUD_NAME,CLOUDINARY_API_KEY,CLOUDINARY_API_SECRET,PUBLIC_API_URL,PUBLIC_RAG_URL
+          script: |
+            set -eu
+            cd /opt/Projet-DeptWebApp/ # Dossier du projet sur le VPS
+
+            if [ ! -d .git ]; then
+              echo "Le depot n'est pas clone dans /opt/Projet-DeptWebApp" >&2
+              exit 1
+            fi
+
+            echo "== Sauvegarde avant mise a jour et deploiement =="
+            PREVIOUS_SHA=$(git rev-parse HEAD)
+            mkdir -p backups
+            if docker compose ps --status running --services 2>/dev/null | grep -qx mysql; then
+              BACKUP_FILE="backups/db_$(date +%Y%m%d_%H%M%S)_$(echo "$PREVIOUS_SHA" | cut -c1-7).sql.gz"
+              docker compose exec -T mysql sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --databases "$MYSQL_DATABASE"' | gzip > "$BACKUP_FILE"
+              echo "Sauvegarde : $BACKUP_FILE"
+              ls -1t backups/db_*.sql.gz | tail -n +8 | xargs -r rm -- # On garde les 7 dernieres sauvegardes
+            else
+              echo "MySQL n'est pas demarre : pas de sauvegarde (premier deploiement ?)"
+            fi
+
+            echo "== Mise a jour du code ($PREVIOUS_SHA -> $DEPLOY_SHA) =="
+            git fetch --all --prune # On recupere toutes les branches du repo
+            git reset --hard "$DEPLOY_SHA" # On se place exactement sur le commit teste par le CI
+
+            echo "== Configuration (.env) =="
+            umask 077
+            cat > .env <<EOF
+            MYSQL_DATABASE=deptmanagerdb
+            MYSQL_USER=dan
+            MYSQL_PASSWORD=$MYSQL_PASSWORD
+            MYSQL_ROOT_PASSWORD=$MYSQL_ROOT_PASSWORD
+            GROQ_API_KEY=$GROQ_API_KEY
+            CLOUDINARY_CLOUD_NAME=$CLOUDINARY_CLOUD_NAME
+            CLOUDINARY_API_KEY=$CLOUDINARY_API_KEY
+            CLOUDINARY_API_SECRET=$CLOUDINARY_API_SECRET
+            PUBLIC_API_URL=$PUBLIC_API_URL
+            PUBLIC_RAG_URL=$PUBLIC_RAG_URL
+            EOF
+
+            echo "== Rebuild + redemarrage =="
+            docker compose up -d --build --remove-orphans
+
+            echo "== Controle de sante =="
+            healthy() {
+              curl -fsS -o /dev/null http://localhost:8080/deptmanager/api/structure/departement/all &&
+              curl -fsS -o /dev/null http://localhost:5000/ &&
+              curl -fsS -o /dev/null http://localhost:4000/
+            }
+            for i in $(seq 1 30); do # Jusqu'a 5 minutes (le RAG charge son modele au demarrage)
+              if healthy; then
+                echo "Application en ligne ($DEPLOY_SHA)"
+                docker image prune -f # Nettoie les anciennes images
+                exit 0
+              fi
+              echo "Tentative $i/30 : pas encore pret..."
+              sleep 10
+            done
+
+            echo "== Echec du controle de sante : retour a $PREVIOUS_SHA ==" >&2
+            docker compose ps
+            docker compose logs --tail=100 backend rag web || true
+            git reset --hard "$PREVIOUS_SHA"
+            docker compose up -d --build --remove-orphans
+            exit 1
